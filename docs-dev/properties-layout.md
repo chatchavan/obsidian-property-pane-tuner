@@ -1,7 +1,7 @@
 # Properties layout: CSS snippet + tuner app
 
 Status: built 2026-12-01 in `properties-css-tuner/` (see its README for usage and gotchas).
-Tested in the Test Vault only.
+Tested in a test vault only.
 
 ## Decisions (from the user)
 
@@ -16,8 +16,8 @@ Tested in the Test Vault only.
   2026-12-01). Closest: Pretty Properties, Metadata Hider, Compact Empty Properties.
 - Ideaverse Lite's Properties look comes from the Prism theme (`theme.css` ~line 3668):
   heading bar with `--background-secondary`, bordered content, `--metadata-gap` tightened.
-  the main vault uses the default theme, so nothing conflicts.
-- Live Preview DOM (Obsidian, verified in Test Vault):
+  The user's main vault uses the default theme, so nothing conflicts.
+- Live Preview DOM (Obsidian, verified in a test vault):
   `.cm-sizer` (flex column) > `.inline-title`, `.metadata-container`,
   `.cm-contentContainer`, `.embedded-backlinks`. All siblings, so CSS can reorder them.
 - Prototype (since replaced by the generated snippet): switching
@@ -26,8 +26,8 @@ Tested in the Test Vault only.
   side by side with backlinks (measured: same y, x 308 vs 563).
 - Reading view uses `.mod-header` / `.mod-footer` wrappers inside a lazily rendered
   sizer; out of scope.
-- Settings to know: the main vault has `backlinkInDocument: false` ("beside backlinks" needs it on)
-  and `propertiesInDocument: visible`. Test Vault has `propertiesInDocument: hidden`.
+- Settings to know: "beside backlinks" needs `backlinkInDocument: true`, and Properties must
+  not be hidden (`propertiesInDocument`); the vaults at hand had different values for both.
 
 ## Proposed solution
 
@@ -54,7 +54,7 @@ At the bottom, a panel fills the full width when the other one is empty or hidde
 - Folder `properties-css-tuner/` at the workspace root; Python standard-library server
   (no dependencies) serving one HTML page, which generates the CSS; double-click
   `Ω start properties CSS tuner.command`.
-- Vault picker: the main vault and Test Vault first, then every vault registered in
+- Vault picker (first version): the user's vaults first, then every vault registered in
   `~/Library/Application Support/obsidian/obsidian.json`, plus a free path field
   (checked for a `.obsidian` folder).
 - Controls update a CSS preview; "Apply" (or "Auto-apply") writes the snippet atomically.
@@ -84,7 +84,7 @@ the end of the header) plus a DOM captured from the demo note. Chosen over a han
 because the snippet targets Obsidian's internal classes; with the real stylesheet the
 preview matched the app to within 4 px.
 
-Capture recipe (Test Vault open, CLI on): open `_props-test/Props demo.md` in Live Preview,
+Capture recipe (test vault open, CLI on; now automated in `scripts/capture_template.py`): open the demo note in Live Preview,
 turn on in-note backlinks for that view (`view.toggleBacklinks()`), copy each `<input>`'s
 value into a `value` attribute (`checked` for checkboxes), then save the `.cm-sizer`
 children's `outerHTML`, the ancestor chain from `.workspace-leaf-content`, `body`/`html`
@@ -101,7 +101,7 @@ The user asked for CSS controls for the in-note backlinks panel, and for showing
 renaming "Linked mentions" and "Unlinked mentions". Renaming is CSS-only (`font-size: 0` on
 `.tree-item-inner`, text in `::after`), so no plugin is needed. Hiding "Unlinked mentions"
 removes its heading and results; hiding "Linked mentions" removes only the heading and keeps
-the results open. Verified in the preview and in the Test Vault (Obsidian 1.15.1).
+the results open. Verified in the preview and in a test vault (Obsidian 1.15.1).
 
 Toolbar (added 2026-12-01): show / collapse to "…" / hide, at one of 9 anchor points. The
 collapse is CSS-only (`:hover` on the icon row, `::before` draws the "…"), so it opens on

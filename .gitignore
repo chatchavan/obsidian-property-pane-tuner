@@ -4,6 +4,7 @@ __pycache__/
 # Personal, machine-specific (see config.example.json)
 config.json
 state.json
+CLAUDE.local.md
 backups/
 
 # Launcher is per machine; copy the .example
