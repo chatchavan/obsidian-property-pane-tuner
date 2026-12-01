@@ -129,6 +129,17 @@
     </section>
 
     <section>
+      <h2>Hide per note</h2>
+      <label class="check"><input type="checkbox" id="hideByClass"> Hide Properties in notes with this CSS class</label>
+      <div class="row" id="hideClassRow"><label for="hideClass">Class (in <code>cssclasses</code>)</label>
+        <div class="ctl"><input type="text" id="hideClass" style="width:100%"></div></div>
+      <label class="check"><input type="checkbox" id="hideByCheckbox"> Hide Properties when this checkbox property is ticked</label>
+      <div class="row" id="hideCheckboxRow"><label for="hideCheckboxKey">Property name</label>
+        <div class="ctl"><input type="text" id="hideCheckboxKey" style="width:100%"></div></div>
+      <p class="hint">Works in Live Preview and Reading view. To edit a hidden note's properties, use Source mode or the Properties side panel.</p>
+    </section>
+
+    <section>
       <h2>Box</h2>
       <div class="row"><label>Background</label>
         <div class="ctl"><span class="seg">
@@ -282,6 +293,7 @@ const DEFAULTS = {
   bgMode: 'theme', bgLight: '#f2f3f5', bgDark: '#26282b', radius: 10, padX: 12, padY: 8, border: false,
   rowHeight: 24, rowGap: 0, fontSize: 0.825, labelWidth: 8, hideHeading: true, hideAdd: true, hideIcons: false,
   desktopOnly: true,
+  hideByClass: true, hideClass: 'hide-properties', hideByCheckbox: false, hideCheckboxKey: 'hide-properties',
   blLinkedMode: 'show', blLinkedText: 'Linked mentions', blUnlinkedMode: 'show', blUnlinkedText: 'Unlinked mentions',
   blHeadingSize: 15, blHeadingWeight: '500', blTitleSize: 13, blCountSize: 13, blMatchSize: 12, blMatchPad: 8, blMaxHeight: 0,
   blFlatMatches: false, blShowCounts: true, blToolbar: 'show', blToolbarPos: 'tr', blToolbarInset: 8,
@@ -377,6 +389,20 @@ function buildCss(s) {
       }
     }
   }
+  // Hide per note: both Live Preview and Reading view. Hiding needs no reordering, so Reading
+  // view's lazy rendering does not matter. cssclasses lands on the view's root element.
+  const HB = s.desktopOnly ? bodySel() + ' ' : '';
+  const hideRules = [];
+  if (s.hideByClass && s.hideClass.trim())
+    hideRules.push(`${HB}:is(.markdown-source-view, .markdown-preview-view).${CSS.escape(s.hideClass.trim())} .metadata-container`);
+  if (s.hideByCheckbox && s.hideCheckboxKey.trim())
+    hideRules.push(`${HB}:is(.markdown-source-view, .markdown-reading-view) .metadata-container:has(.metadata-property[data-property-key=${cssString(s.hideCheckboxKey.trim())}] input[type="checkbox"]:checked)`);
+  if (hideRules.length) {
+    out.push('');
+    out.push(`/* Hide Properties per note */`);
+    out.push(`${hideRules.join(',\n')} { display: none !important; }`);
+  }
+
   // Backlinks panel (in-note backlinks). Pane children: linked heading, its results,
   // unlinked heading, its results. Collapsing sets an inline display: none on the results.
   const BLP = `${S} .embedded-backlinks`;
@@ -460,6 +486,8 @@ function refresh() {
   $('blUnlinkedTextRow').classList.toggle('disabled', settings.blUnlinkedMode !== 'custom');
   $('blToolbarPosRows').classList.toggle('disabled', settings.blToolbar === 'hide');
   $('blCountSizeRow').classList.toggle('disabled', !settings.blShowCounts);
+  $('hideClassRow').classList.toggle('disabled', !settings.hideByClass);
+  $('hideCheckboxRow').classList.toggle('disabled', !settings.hideByCheckbox);
   $('css').textContent = buildCss(settings);
   updatePreview();
 }

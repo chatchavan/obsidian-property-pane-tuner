@@ -10,10 +10,12 @@ backlinks** panel with a CSS snippet, and applies it to any of your vaults:
 - backlinks panel: rename or hide "Linked mentions" / "Unlinked mentions", text sizes,
   counts, flat excerpts, a max height, and the toolbar icons shown, collapsed into a "…"
   button, or hidden, at any of 9 positions;
+- hide Properties per note, in Live Preview and Reading view, through a CSS class in
+  `cssclasses` (default `hide-properties`) or a ticked checkbox property;
 - live **light and dark previews** rendered with Obsidian's own stylesheet, before anything
   is written.
 
-Everything is CSS: no Obsidian plugin is installed. Changes affect Live Preview only.
+Everything is CSS: no Obsidian plugin is installed. Layout changes affect Live Preview only; hiding per note also works in Reading view.
 
 ## Requirements
 
@@ -109,7 +111,10 @@ More detail and the gotchas found on the way: [`docs-dev/properties-layout.md`](
 
 - Relies on Obsidian's internal class names; an update may need re-tuning or a re-capture.
 - With Properties at the bottom, editing them means scrolling to the end of the note.
-- Reading view and Source mode are not changed; the default theme is assumed.
+- Reading view keeps Properties at the top: it renders only the sections near the screen, so
+  on long notes the header (Properties) and footer (backlinks) are never in the page at the
+  same time, and CSS cannot move one next to the other. Hiding per note works there.
+- Source mode is not changed; the default theme is assumed.
 - The "…" toolbar opens on hover (CSS only), not on click.
 
 ## Security
