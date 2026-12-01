@@ -59,7 +59,10 @@ Ctrl+C.
    two panels stack.
 3. **Apply to vault**, or turn on **Auto-apply while tuning**: an open vault updates within
    a second, because Obsidian reloads an enabled snippet when its file changes.
-4. **Remove snippet** switches it off and deletes the file.
+4. **Copy these settings to** another vault in the list, e.g. after tuning in a test vault:
+   the current settings become that vault's snippet and are switched on; its previous
+   snippet is saved in `backups/`.
+5. **Remove snippet** switches it off and deletes the file.
 
 The snippet is `<vault>/.obsidian/snippets/properties-layout.css`. Its first line stores the
 settings, so choosing a vault loads what is applied there.

@@ -248,6 +248,12 @@
         <button id="defaults">Reset to defaults</button>
         <button id="remove">Remove snippet</button>
       </div>
+      <div class="actions" style="margin-top:10px">
+        <label for="copyTarget">Copy these settings to</label>
+        <select id="copyTarget"></select>
+        <button id="copyBtn">Copy</button>
+      </div>
+      <p class="hint">Writes the current settings as that vault's snippet (and switches it on). Its previous snippet is backed up in <code>backups/</code>.</p>
       <div id="result"></div>
     </section>
     <section>
@@ -560,8 +566,20 @@ async function api(path, body) {
 function showResult(text, kind = 'ok') { $('result').innerHTML = ''; if (!text) return;
   const d = document.createElement('div'); d.className = `msg ${kind}`; d.textContent = text; $('result').append(d); }
 
+let vaultList = [];
+function fillCopyTargets() {
+  const sel = $('copyTarget'), keep = sel.value; sel.innerHTML = '';
+  for (const v of vaultList) {
+    if (v.path === $('vault').value || v.missing) continue;
+    const o = document.createElement('option'); o.value = v.path; o.title = v.path;
+    o.textContent = `${v.name}${v.open ? '  (open)' : ''}`; sel.append(o);
+  }
+  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  $('copyBtn').disabled = !sel.options.length;
+}
 async function loadVaults(selectPath) {
   const vaults = await api('/api/vaults');
+  vaultList = vaults;
   const sel = $('vault'); sel.innerHTML = '';
   for (const v of vaults) {
     const o = document.createElement('option'); o.value = v.path;
@@ -583,6 +601,7 @@ async function loadVaults(selectPath) {
 async function loadState(loadSettings) {
   const path = $('vault').value; if (!path) return;
   try { localStorage.setItem('ppl-vault', path); } catch (e) {}
+  fillCopyTargets();
   try { vaultState = await api('/api/state?path=' + encodeURIComponent(path)); }
   catch (e) { showResult(e.message, 'err'); return; }
   if (loadSettings) {
@@ -633,6 +652,15 @@ function scheduleAutoApply() {
   clearTimeout(timer); timer = setTimeout(() => apply(true), 350);
 }
 
+$('copyBtn').addEventListener('click', async () => {
+  const sel = $('copyTarget'); const target = sel.value; if (!target) return;
+  const name = sel.selectedOptions[0].textContent.trim();
+  if (!confirm(`Copy the current settings to “${name}”?\n\nIts properties-layout snippet is replaced (the old one is backed up) and switched on.`)) return;
+  try {
+    const r = await api('/api/apply', { path: target, css: buildCss(settings), backup: true });
+    showResult(`${name}: ${r.message}`);
+  } catch (e) { showResult(`${name}: ${e.message}`, 'err'); }
+});
 $('vault').addEventListener('change', () => { showResult(''); loadState(true); });
 $('apply').addEventListener('click', () => apply(false));
 $('autoApply').addEventListener('change', e => { try { localStorage.setItem('ppl-auto', e.target.checked ? '1' : ''); } catch (_) {} if (e.target.checked) apply(true); });

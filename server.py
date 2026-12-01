@@ -303,6 +303,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"error": "css lacks the settings header"})
                 sf = snippet_file(vault)
                 sf.parent.mkdir(exist_ok=True)
+                backup = None
+                if body.get("backup") and sf.exists():      # copying into another vault: keep its old settings
+                    BACKUP_DIR.mkdir(exist_ok=True)
+                    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+                    backup = BACKUP_DIR / f"{vault.name}-{SNIPPET}-{stamp}.css"
+                    shutil.copy2(sf, backup)
                 atomic_write(sf, css)
                 st = vault_state(vault)
                 if st["snippetEnabled"] and st["open"]:
@@ -313,6 +319,8 @@ class Handler(BaseHTTPRequestHandler):
                     st2 = vault_state(vault)
                     if msg.startswith("Applied and enabled"):
                         st2["snippetEnabled"] = True  # Obsidian writes appearance.json a moment later
+                if backup:
+                    msg += f" The previous snippet was saved as backups/{backup.name}."
                 return self._send(200, {"ok": True, "message": msg, "state": st2})
             if path == "/api/remove":
                 st = vault_state(vault)
