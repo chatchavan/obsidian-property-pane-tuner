@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Copy to "Ω start property pane tuner.command" (git-ignored), chmod +x, double-click.
+# Starts the property pane tuner and opens it in the browser.
+cd "$(dirname "$0")" || exit 1
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+if python3 server.py --open; then
+  echo; echo "Done: property pane tuner stopped."
+  status=0
+else
+  echo; echo "FAILED to run the property pane tuner (see the messages above)."
+  status=1
+fi
+exit $status

@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Property pane tuner</title>
+<style>
+  :root {
+    --bg: #f6f6f7; --panel: #ffffff; --text: #1f2328; --muted: #6b717a; --border: #dcdfe3;
+    --accent: #7a5af5; --warn-bg: #fff4d6; --warn: #8a5a00; --ok-bg: #e6f6ea; --ok: #1d6b33;
+    --err-bg: #fde8e8; --err: #a12020; --code-bg: #f1f2f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1c1f; --panel: #24262a; --text: #e6e7e9; --muted: #9aa0a8; --border: #3a3d43;
+      --accent: #a08bff; --warn-bg: #3d3214; --warn: #f0c96a; --ok-bg: #173323; --ok: #8fd6a4;
+      --err-bg: #3e1b1b; --err: #f2a3a3; --code-bg: #1e2023;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px;
+           border-bottom: 1px solid var(--border); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  select, input[type=text], input[type=number] { font: inherit; color: inherit; background: var(--bg);
+           border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
+  input[type=text] { width: 320px; max-width: 100%; }
+  input[type=number] { width: 72px; }
+  button { font: inherit; border: 1px solid var(--border); background: var(--bg); color: inherit;
+           border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .spacer { flex: 1; }
+  main { display: grid; grid-template-columns: minmax(320px, 460px) 1fr; gap: 20px; padding: 20px; max-width: 1300px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
+  .row { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 8px; margin: 7px 0; }
+  .row label { color: var(--text); }
+  .row .ctl { display: flex; align-items: center; gap: 8px; }
+  .row input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
+  .row output { min-width: 58px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .check { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
+  .check input { accent-color: var(--accent); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .seg label { white-space: nowrap; padding: 4px 10px; cursor: pointer; border-right: 1px solid var(--border); }
+  .seg label:last-child { border-right: 0; }
+  .seg input { display: none; }
+  .seg input:checked + span { color: var(--accent); font-weight: 600; }
+  .disabled { opacity: .45; pointer-events: none; }
+  .pos-grid { display: inline-grid; grid-template-columns: repeat(3, 24px); gap: 4px; padding: 6px;
+              border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+  .pos-grid label { cursor: pointer; }
+  .pos-grid input { display: none; }
+  .pos-grid span { display: block; width: 24px; height: 18px; border-radius: 4px; border: 1px solid var(--border); background: var(--panel); }
+  .pos-grid input:checked + span { background: var(--accent); border-color: var(--accent); }
+  .hint { color: var(--muted); font-size: 12px; margin: 2px 0 0; }
+  .msg { border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+  .msg.warn { background: var(--warn-bg); color: var(--warn); }
+  .msg.ok { background: var(--ok-bg); color: var(--ok); }
+  .msg.err { background: var(--err-bg); color: var(--err); }
+  .status-grid { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; }
+  .status-grid div:nth-child(odd) { color: var(--muted); }
+  pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+        overflow: auto; max-height: 60vh; font: 12px/1.45 ui-monospace, Menlo, monospace; margin: 0; white-space: pre; }
+  .pv-controls { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin-bottom: 10px; }
+  .pv-controls .ctl { display: flex; align-items: center; gap: 8px; }
+  .pv-controls input[type=range] { width: 160px; accent-color: var(--accent); }
+  .pv-label { font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .pv-box { position: relative; width: 100%; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; }
+  .pv-box iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; display: block; }
+  details > summary { cursor: pointer; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  details[open] > summary { margin-bottom: 10px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Property pane tuner</h1>
+  <select id="vault" aria-label="Vault"></select>
+  <button id="removeVault" title="Remove this vault from the list (the vault itself is not touched)">Remove from list</button>
+  <input type="text" id="customPath" placeholder="Add a vault path, e.g. ~/Documents/MyVault">
+  <button id="addPath">Add</button>
+  <button id="importBtn" title="Add vaults that Obsidian knows about">Import from Obsidian…</button>
+  <span class="spacer"></span>
+  <button id="stop" title="Stop the local server">Stop server</button>
+</header>
+
+<div id="importPanel" hidden>
+  <section style="margin:12px 20px 0">
+    <h2>Vaults known to Obsidian and not in the list</h2>
+    <div id="importList"></div>
+    <div class="actions" style="margin-top:10px">
+      <button class="primary" id="importAdd">Add selected</button>
+      <button id="importClose">Close</button>
+    </div>
+  </section>
+</div>
+
+<main>
+  <div id="controls">
+    <section>
+      <h2>Position</h2>
+      <div class="row"><label>Properties at</label>
+        <div class="ctl"><span class="seg">
+          <label><input type="radio" name="position" value="top"><span>Top</span></label>
+          <label><input type="radio" name="position" value="bottom"><span>Bottom</span></label>
+        </span></div></div>
+      <div id="bottomOnly">
+        <div class="row"><label>With backlinks</label>
+          <div class="ctl"><span class="seg">
+            <label><input type="radio" name="layout" value="beside"><span>Side by side</span></label>
+            <label><input type="radio" name="layout" value="stacked"><span>Stacked</span></label>
+          </span></div></div>
+        <div class="row"><label for="gapAbove">Space below the note text</label>
+          <div class="ctl"><input type="range" id="gapAbove" min="0" max="120" step="2"><output></output></div></div>
+        <div class="row"><label for="columnGap">Gap between panels</label>
+          <div class="ctl"><input type="range" id="columnGap" min="0" max="48" step="2"><output></output></div></div>
+        <div id="besideOnly">
+          <div class="row"><label for="propsWidth">Properties width</label>
+            <div class="ctl"><input type="range" id="propsWidth" min="25" max="75" step="1"><output></output></div></div>
+          <div class="row"><label for="stackBelow">Stack when pane narrower than</label>
+            <div class="ctl"><input type="range" id="stackBelow" min="0" max="1200" step="20"><output></output></div></div>
+          <label class="check"><input type="checkbox" id="fullWidthNoBacklinks"> Properties take the full width when a note has no backlinks</label>
+        </div>
+        <label class="check"><input type="checkbox" id="boxBacklinks"> Give the backlinks panel the same box</label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Box</h2>
+      <div class="row"><label>Background</label>
+        <div class="ctl"><span class="seg">
+          <label><input type="radio" name="bgMode" value="theme"><span>Theme grey</span></label>
+          <label><input type="radio" name="bgMode" value="custom"><span>Custom</span></label>
+          <label><input type="radio" name="bgMode" value="none"><span>None</span></label>
+        </span></div></div>
+      <div id="customBg">
+        <div class="row"><label for="bgLight">Light mode colour</label>
+          <div class="ctl"><input type="color" id="bgLight"><output></output></div></div>
+        <div class="row"><label for="bgDark">Dark mode colour</label>
+          <div class="ctl"><input type="color" id="bgDark"><output></output></div></div>
+      </div>
+      <div class="row"><label for="radius">Corner radius</label>
+        <div class="ctl"><input type="range" id="radius" min="0" max="24" step="1"><output></output></div></div>
+      <div class="row"><label for="padX">Padding left/right</label>
+        <div class="ctl"><input type="range" id="padX" min="0" max="32" step="1"><output></output></div></div>
+      <div class="row"><label for="padY">Padding top/bottom</label>
+        <div class="ctl"><input type="range" id="padY" min="0" max="32" step="1"><output></output></div></div>
+      <label class="check"><input type="checkbox" id="border"> Thin border</label>
+    </section>
+
+    <section>
+      <h2>Compact</h2>
+      <div class="row"><label for="rowHeight">Row height</label>
+        <div class="ctl"><input type="range" id="rowHeight" min="16" max="36" step="1"><output></output></div></div>
+      <div class="row"><label for="rowGap">Gap between rows</label>
+        <div class="ctl"><input type="range" id="rowGap" min="0" max="10" step="1"><output></output></div></div>
+      <div class="row"><label for="fontSize">Font size</label>
+        <div class="ctl"><input type="range" id="fontSize" min="0.65" max="1" step="0.025"><output></output></div></div>
+      <div class="row"><label for="labelWidth">Key column width</label>
+        <div class="ctl"><input type="range" id="labelWidth" min="5" max="14" step="0.5"><output></output></div></div>
+      <label class="check"><input type="checkbox" id="hideHeading"> Hide the “Properties” heading</label>
+      <label class="check"><input type="checkbox" id="hideAdd"> Hide “Add property”</label>
+      <label class="check"><input type="checkbox" id="hideIcons"> Hide property-type icons</label>
+    </section>
+
+    <section>
+      <h2>Backlinks panel</h2>
+      <div class="row"><label>“Linked mentions”</label>
+        <div class="ctl"><span class="seg">
+          <label><input type="radio" name="blLinkedMode" value="show"><span>Show</span></label>
+          <label><input type="radio" name="blLinkedMode" value="custom"><span>Custom text</span></label>
+          <label><input type="radio" name="blLinkedMode" value="hide"><span>Hide</span></label>
+        </span></div></div>
+      <div class="row" id="blLinkedTextRow"><label for="blLinkedText">Linked heading text</label>
+        <div class="ctl"><input type="text" id="blLinkedText" style="width:100%"></div></div>
+      <div class="row"><label>“Unlinked mentions”</label>
+        <div class="ctl"><span class="seg">
+          <label><input type="radio" name="blUnlinkedMode" value="show"><span>Show</span></label>
+          <label><input type="radio" name="blUnlinkedMode" value="custom"><span>Custom text</span></label>
+          <label><input type="radio" name="blUnlinkedMode" value="hide"><span>Hide</span></label>
+        </span></div></div>
+      <div class="row" id="blUnlinkedTextRow"><label for="blUnlinkedText">Unlinked heading text</label>
+        <div class="ctl"><input type="text" id="blUnlinkedText" style="width:100%"></div></div>
+      <p class="hint">Hiding “Linked mentions” keeps the list (always expanded). Hiding “Unlinked mentions” removes that whole section.</p>
+      <div class="row"><label for="blHeadingSize">Heading size</label>
+        <div class="ctl"><input type="range" id="blHeadingSize" min="10" max="20" step="0.5"><output></output></div></div>
+      <div class="row"><label>Heading weight</label>
+        <div class="ctl"><span class="seg">
+          <label><input type="radio" name="blHeadingWeight" value="400"><span>Normal</span></label>
+          <label><input type="radio" name="blHeadingWeight" value="500"><span>Medium</span></label>
+          <label><input type="radio" name="blHeadingWeight" value="700"><span>Bold</span></label>
+        </span></div></div>
+      <div class="row"><label for="blTitleSize">Note name size</label>
+        <div class="ctl"><input type="range" id="blTitleSize" min="9" max="18" step="0.5"><output></output></div></div>
+      <div class="row"><label for="blMatchSize">Excerpt size</label>
+        <div class="ctl"><input type="range" id="blMatchSize" min="9" max="16" step="0.5"><output></output></div></div>
+      <div class="row"><label for="blMatchPad">Excerpt padding</label>
+        <div class="ctl"><input type="range" id="blMatchPad" min="0" max="12" step="1"><output></output></div></div>
+      <div class="row"><label for="blMaxHeight">Max height (scrolls)</label>
+        <div class="ctl"><input type="range" id="blMaxHeight" min="0" max="800" step="20"><output></output></div></div>
+      <label class="check"><input type="checkbox" id="blFlatMatches"> Excerpts without their own box</label>
+      <label class="check"><input type="checkbox" id="blShowCounts"> Show counts</label>
+      <div class="row" id="blCountSizeRow"><label for="blCountSize">Count size</label>
+        <div class="ctl"><input type="range" id="blCountSize" min="8" max="16" step="0.5"><output></output></div></div>
+      <div class="row"><label>Toolbar icons</label>
+        <div class="ctl"><span class="seg">
+          <label><input type="radio" name="blToolbar" value="show"><span>Show</span></label>
+          <label><input type="radio" name="blToolbar" value="collapse"><span>Collapse to …</span></label>
+          <label><input type="radio" name="blToolbar" value="hide"><span>Hide</span></label>
+        </span></div></div>
+      <div id="blToolbarPosRows">
+        <div class="row"><label>Toolbar position</label>
+          <div class="ctl"><span class="pos-grid" role="radiogroup" aria-label="Toolbar position">
+            <label title="Top left"><input type="radio" name="blToolbarPos" value="tl"><span></span></label>
+            <label title="Top centre"><input type="radio" name="blToolbarPos" value="tc"><span></span></label>
+            <label title="Top right"><input type="radio" name="blToolbarPos" value="tr"><span></span></label>
+            <label title="Middle left"><input type="radio" name="blToolbarPos" value="ml"><span></span></label>
+            <label title="Centre"><input type="radio" name="blToolbarPos" value="mc"><span></span></label>
+            <label title="Middle right"><input type="radio" name="blToolbarPos" value="mr"><span></span></label>
+            <label title="Bottom left"><input type="radio" name="blToolbarPos" value="bl"><span></span></label>
+            <label title="Bottom centre"><input type="radio" name="blToolbarPos" value="bc"><span></span></label>
+            <label title="Bottom right"><input type="radio" name="blToolbarPos" value="br"><span></span></label>
+          </span></div></div>
+        <div class="row"><label for="blToolbarInset">Distance from edge</label>
+          <div class="ctl"><input type="range" id="blToolbarInset" min="0" max="32" step="1"><output></output></div></div>
+        <p class="hint">The icons (collapse, more context, sort, search) are placed inside the backlinks box. “Collapse to …” shows them when the pointer is over the “…” button.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Where</h2>
+      <label class="check"><input type="checkbox" id="desktopOnly"> Desktop only (iPhone/iPad keep the default look)</label>
+      <p class="hint">Always limited to Live Preview; Reading view and Source mode are left alone.</p>
+    </section>
+  </div>
+
+  <div>
+    <section>
+      <h2>Vault</h2>
+      <div id="status" class="status-grid"></div>
+      <div id="warnings"></div>
+      <div class="actions" style="margin-top:10px">
+        <button class="primary" id="apply">Apply to vault</button>
+        <label class="check" style="margin:0"><input type="checkbox" id="autoApply"> Auto-apply while tuning</label>
+        <button id="defaults">Reset to defaults</button>
+        <button id="remove">Remove snippet</button>
+      </div>
+      <div id="result"></div>
+    </section>
+    <section>
+      <h2>Preview</h2>
+      <div class="pv-controls">
+        <span class="ctl"><label for="pvWidth">Pane width</label><input type="range" id="pvWidth" min="320" max="1600" step="10"><output id="pvWidthOut"></output></span>
+        <label class="check" style="margin:0"><input type="checkbox" id="pvReadable"> Readable line length</label>
+        <label class="check" style="margin:0"><input type="checkbox" id="pvSnippets" checked> Include the vault's other snippets</label>
+      </div>
+      <p class="hint" id="pvInfo"></p>
+      <div class="pv-label">Light mode</div>
+      <div class="pv-box"><iframe id="pv-light" title="Light mode preview"></iframe></div>
+      <div class="pv-label">Dark mode</div>
+      <div class="pv-box"><iframe id="pv-dark" title="Dark mode preview"></iframe></div>
+    </section>
+    <section>
+      <details><summary>Generated CSS</summary><pre id="css"></pre></details>
+    </section>
+  </div>
+</main>
+
+<script>
+const DEFAULTS = {
+  position: 'bottom', layout: 'beside', gapAbove: 32, propsWidth: 50, columnGap: 16, stackBelow: 560,
+  fullWidthNoBacklinks: false, boxBacklinks: true,
+  bgMode: 'theme', bgLight: '#f2f3f5', bgDark: '#26282b', radius: 10, padX: 12, padY: 8, border: false,
+  rowHeight: 24, rowGap: 0, fontSize: 0.825, labelWidth: 8, hideHeading: true, hideAdd: true, hideIcons: false,
+  desktopOnly: true,
+  blLinkedMode: 'show', blLinkedText: 'Linked mentions', blUnlinkedMode: 'show', blUnlinkedText: 'Unlinked mentions',
+  blHeadingSize: 15, blHeadingWeight: '500', blTitleSize: 13, blCountSize: 13, blMatchSize: 12, blMatchPad: 8, blMaxHeight: 0,
+  blFlatMatches: false, blShowCounts: true, blToolbar: 'show', blToolbarPos: 'tr', blToolbarInset: 8,
+};
+const UNITS = { gapAbove: 'px', propsWidth: '%', columnGap: 'px', stackBelow: 'px', radius: 'px', padX: 'px',
+                padY: 'px', rowHeight: 'px', rowGap: 'px', fontSize: 'em', labelWidth: 'em',
+                blHeadingSize: 'px', blTitleSize: 'px', blMatchSize: 'px', blMatchPad: 'px', blMaxHeight: 'px', blToolbarInset: 'px', blCountSize: 'px' };
+let settings = { ...DEFAULTS };
+let vaultState = null;
+
+// ---------- CSS generation ----------
+function buildCss(s) {
+  const LP = '.markdown-source-view.mod-cm6.is-live-preview';
+  const bodySel = (theme = '') => `body${theme}${s.desktopOnly ? ':not(.is-mobile)' : ''}`;
+  const S = (s.desktopOnly ? bodySel() + ' ' : '') + LP;
+  const META = `${S} .metadata-container`;
+  const BL = `${S} .cm-sizer > .embedded-backlinks`;
+  const out = [];
+  out.push(`/* properties-css-tuner settings: ${JSON.stringify(s).replace(/\*\//g, '*\\/')} */`);
+  out.push(`/* Generated by obsidian-property-pane-tuner. Re-tune with the app instead of editing by hand. */`);
+  out.push('');
+
+  // Box colours
+  if (s.bgMode === 'theme') {
+    out.push(`${S} { --ppl-box-bg: var(--background-secondary); }`);
+  } else if (s.bgMode === 'custom') {
+    out.push(`${bodySel('.theme-light')} ${LP} { --ppl-box-bg: ${s.bgLight}; }`);
+    out.push(`${bodySel('.theme-dark')} ${LP} { --ppl-box-bg: ${s.bgDark}; }`);
+  } else {
+    out.push(`${S} { --ppl-box-bg: transparent; }`);
+  }
+  out.push('');
+
+  // Properties box + compact sizes (Obsidian's own --metadata-* variables)
+  out.push(`${META} {`);
+  out.push(`  --metadata-background: var(--ppl-box-bg);`);
+  out.push(`  --metadata-border-radius: ${s.radius}px;`);
+  out.push(`  --metadata-padding: ${s.padY}px ${s.padX}px;`);
+  out.push(`  --metadata-border-width: ${s.border ? '1px' : '0'};`);
+  out.push(`  --metadata-border-color: var(--background-modifier-border);`);
+  out.push(`  --metadata-gap: ${s.rowGap}px;`);
+  out.push(`  --metadata-input-height: ${s.rowHeight}px;`);
+  out.push(`  --metadata-label-font-size: ${s.fontSize}em;`);
+  out.push(`  --metadata-input-font-size: ${s.fontSize}em;`);
+  out.push(`  --metadata-label-width: ${s.labelWidth}em;`);
+  out.push(`  transform: none;`);
+  out.push(`}`);
+  out.push(`${META} .metadata-property-icon { height: ${s.rowHeight}px; padding-block: 0; }`);
+  out.push(`${META} .metadata-property-value .multi-select-container { padding-block: 0; }`);
+
+  if (s.hideHeading) {
+    out.push('');
+    out.push(`/* Heading hidden: also ignore its collapsed state, or the properties would vanish */`);
+    out.push(`${META} .metadata-properties-heading { display: none; }`);
+    out.push(`${META}.is-collapsed .metadata-property { display: flex; }`);
+  } else {
+    out.push(`${META} .metadata-properties-heading { margin-bottom: ${Math.max(2, s.rowGap * 2)}px; padding-block: 0; }`);
+  }
+  if (s.hideAdd) out.push(`${META} .metadata-add-button { display: none; }`);
+  if (s.hideIcons) out.push(`${META} .metadata-property-icon { display: none; }`);
+
+  if (s.position === 'bottom') {
+    out.push('');
+    out.push(`/* Move Properties below the note: .cm-sizer is a flex container whose children are`);
+    out.push(`   inline title, Properties, the editor content and the in-note backlinks. */`);
+    out.push(`${S} .cm-sizer { flex-direction: row; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; }`);
+    out.push(`${S} .cm-sizer > * { flex: 0 0 100%; min-width: 0; }`);
+    out.push(`/* Space above = the editor's bottom padding, which Obsidian sets inline (100px), so it stays clickable */`);
+    out.push(`${S} .cm-content { padding-bottom: ${s.gapAbove}px !important; }`);
+    out.push(`${S} .cm-sizer > .metadata-container { order: 10; margin-top: 0; margin-bottom: 0; }`);
+    out.push(`${BL} { order: 11; margin-top: ${s.columnGap}px; }`);
+    if (s.boxBacklinks) {
+      out.push(`${BL} { background: var(--ppl-box-bg); border-radius: ${s.radius}px; padding: ${s.padY}px ${s.padX}px; border: ${s.border ? '1px solid var(--background-modifier-border)' : 'none'}; }`);
+    }
+    if (s.layout === 'beside') {
+      const half = s.columnGap / 2;
+      out.push('');
+      out.push(`/* Side by side; either panel fills the row when the other one is hidden */`);
+      out.push(`${S} .cm-sizer { column-gap: ${s.columnGap}px; }`);
+      out.push(`${S} .cm-sizer > .metadata-container ~ .embedded-backlinks { margin-top: 0; }`);
+      out.push(`${S} .cm-sizer > .metadata-container { flex: 1 1 calc(${s.propsWidth}% - ${half}px); }`);
+      out.push(`${BL} { flex: 1 1 calc(${100 - s.propsWidth}% - ${half}px); }`);
+      if (s.fullWidthNoBacklinks) {
+        const empty = `.cm-sizer:has(> .embedded-backlinks .backlink-pane > .search-result-container:nth-child(2) > .search-empty-state)`;
+        out.push(`${S} ${empty} > .metadata-container, ${S} ${empty} > .embedded-backlinks { flex-basis: 100%; }`);
+      }
+      if (s.stackBelow > 0) {
+        out.push(`.workspace-leaf-content[data-type="markdown"] > .view-content { container: ppl-view / inline-size; }`);
+        out.push(`@container ppl-view (max-width: ${s.stackBelow}px) {`);
+        out.push(`  ${S} .cm-sizer > .metadata-container, ${BL} { flex-basis: 100%; }`);
+        out.push(`  ${S} .cm-sizer > .metadata-container ~ .embedded-backlinks { margin-top: ${s.columnGap}px; }`);
+        out.push(`}`);
+      }
+    }
+  }
+  // Backlinks panel (in-note backlinks). Pane children: linked heading, its results,
+  // unlinked heading, its results. Collapsing sets an inline display: none on the results.
+  const BLP = `${S} .embedded-backlinks`;
+  const LH = `${BLP} .backlink-pane > .tree-item-self:first-child`;
+  const UH = `${BLP} .backlink-pane > .search-result-container + .tree-item-self`;
+  out.push('');
+  out.push(`/* Backlinks panel */`);
+  out.push(`${BLP} .backlink-pane > .tree-item-self .tree-item-inner { font-size: ${s.blHeadingSize}px; font-weight: ${s.blHeadingWeight}; }`);
+  out.push(`${BLP} .search-result-file-title { font-size: ${s.blTitleSize}px; }`);
+  out.push(`${BLP} .search-result-file-match { font-size: ${s.blMatchSize}px; padding-top: ${s.blMatchPad}px; padding-bottom: ${s.blMatchPad}px; }`);
+  if (s.blFlatMatches) out.push(`${BLP} .search-result-file-matches { background: transparent; box-shadow: none; }`);
+  if (!s.blShowCounts) out.push(`${BLP} .tree-item-flair-outer { display: none; }`);
+  else out.push(`${BLP} .tree-item-flair { font-size: ${s.blCountSize}px; }`);
+  if (s.blToolbar === 'hide') {
+    out.push(`${BLP} .nav-buttons-container { display: none; }`);
+  } else {
+    // Anchor the icon row to one of 9 points of the backlinks box: .nav-header becomes static,
+    // so the absolutely positioned .nav-buttons-container is placed against .embedded-backlinks.
+    const TB = `${BLP} .nav-buttons-container`;
+    const v = s.blToolbarPos[0], h = s.blToolbarPos[1], i = `${s.blToolbarInset}px`;
+    const pos = [v === 't' ? `top: ${i}; bottom: auto;` : v === 'b' ? `top: auto; bottom: ${i};` : 'top: 50%; bottom: auto;',
+                 h === 'l' ? `left: ${i}; right: auto;` : h === 'r' ? `left: auto; right: ${i};` : 'left: 50%; right: auto;'];
+    const tr = `translate(${h === 'c' ? '-50%' : '0'}, ${v === 'm' ? '-50%' : '0'})`;
+    out.push(`${BLP} { position: relative; }`);
+    out.push(`${BLP} .nav-header { position: static; }`);
+    out.push(`${TB} { ${pos.join(' ')} transform: ${tr}; z-index: 2; }`);
+    if (s.blToolbar === 'collapse') {
+      out.push(`/* Collapsed: a "…" button; the icons appear while the pointer is over it */`);
+      out.push(`${TB}:not(:hover) > .nav-action-button { display: none; }`);
+      out.push(`${TB}::before { content: "…"; display: flex; align-items: center; justify-content: center; width: 28px; height: 24px; font-size: 18px; line-height: 1; color: var(--icon-color); border-radius: var(--clickable-icon-radius); cursor: var(--cursor); }`);
+      out.push(`${TB}:not(:hover)::before { background: var(--background-modifier-hover); }`);
+      out.push(`${TB}:hover::before { display: none; }`);
+      out.push(`${TB}:hover { background: var(--background-primary); border-radius: var(--radius-s); box-shadow: var(--shadow-s); }`);
+    }
+  }
+  if (s.blMaxHeight > 0) out.push(`${BLP} .backlink-pane { max-height: ${s.blMaxHeight}px; overflow-y: auto; }`);
+  const heading = (sel, mode, text, hideRule) => {
+    if (mode === 'hide') out.push(hideRule);
+    else if (mode === 'custom') {
+      out.push(`${sel} .tree-item-inner { font-size: 0 !important; }`);
+      out.push(`${sel} .tree-item-inner::after { content: ${cssString(text)}; font-size: ${s.blHeadingSize}px; }`);
+    }
+  };
+  heading(LH, s.blLinkedMode, s.blLinkedText,
+    `${LH} { display: none; }\n${LH} + .search-result-container { display: block !important; }`);
+  heading(UH, s.blUnlinkedMode, s.blUnlinkedText,
+    `${UH}, ${UH} + .search-result-container { display: none !important; }`);
+  return out.join('\n') + '\n';
+}
+const cssString = v => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ').replace(/</g, '\\3c ') + '"';
+
+// ---------- UI binding ----------
+const $ = id => document.getElementById(id);
+const fmt = (k, v) => k === 'fontSize' ? `${(+v).toFixed(3).replace(/0+$/, '')}em`
+                    : (k === 'stackBelow' || k === 'blMaxHeight') && +v === 0 ? (k === 'blMaxHeight' ? 'none' : 'never')
+                    : `${v}${UNITS[k] || ''}`;
+
+function writeControls() {
+  for (const [k, v] of Object.entries(settings)) {
+    const radios = document.querySelectorAll(`input[name="${k}"]`);
+    if (radios.length) { radios.forEach(r => r.checked = r.value === v); continue; }
+    const el = $(k); if (!el) continue;
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+    const o = el.parentElement.querySelector('output'); if (o) o.textContent = el.type === 'color' ? v : fmt(k, v);
+  }
+  refresh();
+}
+function readControl(el) {
+  const k = el.name && el.type === 'radio' ? el.name : el.id;
+  if (!(k in DEFAULTS)) return;
+  settings[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+  const o = el.parentElement.querySelector('output'); if (o) o.textContent = el.type === 'color' ? el.value : fmt(k, el.value);
+  refresh();
+  scheduleAutoApply();
+}
+function refresh() {
+  $('bottomOnly').classList.toggle('disabled', settings.position !== 'bottom');
+  $('besideOnly').classList.toggle('disabled', settings.layout !== 'beside');
+  $('customBg').classList.toggle('disabled', settings.bgMode !== 'custom');
+  $('blLinkedTextRow').classList.toggle('disabled', settings.blLinkedMode !== 'custom');
+  $('blUnlinkedTextRow').classList.toggle('disabled', settings.blUnlinkedMode !== 'custom');
+  $('blToolbarPosRows').classList.toggle('disabled', settings.blToolbar === 'hide');
+  $('blCountSizeRow').classList.toggle('disabled', !settings.blShowCounts);
+  $('css').textContent = buildCss(settings);
+  updatePreview();
+}
+document.getElementById('controls').addEventListener('input', e => readControl(e.target));
+
+// ---------- preview ----------
+// Each frame holds Obsidian's own app.css (read from the installed app), a DOM captured from a
+// real note in Live Preview (preview-template.json), the vault's other snippets and the
+// generated CSS, so the snippet is styled exactly as in Obsidian's default theme.
+let previewBase = null, vaultExtra = '';
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+function frameHtml(mode) {
+  const T = previewBase.template;
+  const bodyClass = T.bodyClass.replace(/\btheme-(dark|light)\b/, '') + ` theme-${mode}`;
+  let inner = T.sizerChildren.map(k => T.parts[k] || Object.entries(T.parts).find(([n]) => n.startsWith(k))?.[1] || '').join('');
+  for (let i = T.chain.length - 1; i >= 0; i--) {
+    const c = T.chain[i];
+    inner = `<${c.tag} class="${esc(c.cls)}"${c.type ? ` data-type="${esc(c.type)}"` : ''}>${inner}</${c.tag}>`;
+  }
+  // Obsidian's colour variables only resolve on <body> and below, so a wrapper div paints the
+  // note background; <html> gets the same colour from JS after load.
+  // Obsidian gives <body> contain: strict (clips everything to the body box) and a title-bar offset.
+  const fixes = `html, body { height: auto !important; min-height: 0 !important; overflow: hidden !important; }
+    body { contain: none !important; padding: 0 !important; margin: 0 !important; }
+    html { color-scheme: ${mode}; }
+    #ppl-canvas { background: var(--background-primary); padding-bottom: 12px; }
+    .workspace-leaf-content, .view-content, .markdown-source-view, .cm-editor, .cm-scroller { height: auto !important; overflow: visible !important; }
+    .cm-sizer { min-height: 0 !important; }
+    * { pointer-events: none !important; caret-color: transparent !important; }
+    .embedded-backlinks .nav-buttons-container, .embedded-backlinks .nav-buttons-container * { pointer-events: auto !important; }`;
+  return `<!doctype html><html style="${esc(T.htmlStyle)}"><head><meta charset="utf-8">
+    <style>${previewBase.appCss.replace(/<\/style/gi, '<\\/style')}</style>
+    <style>${T.cmCss}</style><style>${fixes}</style>
+    <style id="vault"></style><style id="snip"></style></head>
+    <body class="${esc(bodyClass)}" style="${esc(T.bodyStyle)}"><div id="ppl-canvas">${inner}</div></body></html>`;
+}
+async function initPreview() {
+  try { previewBase = await api('/api/preview-base'); } catch (e) { $('pvInfo').textContent = e.message; return; }
+  if (!previewBase.appCss || !previewBase.template) {
+    $('pvInfo').textContent = 'Preview unavailable: ' + (!previewBase.appCss ? `could not read Obsidian's app.css (${previewBase.obsidianVersion || 'Obsidian not found'})` : 'preview-template.json missing');
+    return;
+  }
+  $('pvInfo').textContent = `Obsidian ${previewBase.obsidianVersion} default theme, demo note captured from Obsidian ${previewBase.template.obsidianVersion}. Not interactive, except that hovering the backlinks toolbar works.`;
+  for (const mode of ['light', 'dark']) {
+    const f = $('pv-' + mode);
+    f.addEventListener('load', () => {
+      const d = f.contentDocument;
+      d.documentElement.style.background = d.defaultView.getComputedStyle(d.body).getPropertyValue('--background-primary');
+      updatePreview();
+    });
+    f.srcdoc = frameHtml(mode);
+  }
+}
+function updatePreview() {
+  if (!previewBase || !previewBase.appCss) return;
+  const css = buildCss(settings);
+  for (const mode of ['light', 'dark']) {
+    const f = $('pv-' + mode), doc = f.contentDocument;
+    if (!doc || !doc.getElementById('snip')) continue;
+    doc.getElementById('snip').textContent = css;
+    doc.getElementById('vault').textContent = $('pvSnippets').checked ? vaultExtra : '';
+    doc.querySelector('.markdown-source-view')?.classList.toggle('is-readable-line-width', $('pvReadable').checked);
+    layoutFrame(f);
+  }
+}
+function layoutFrame(f) {
+  const w = +$('pvWidth').value, box = f.parentElement;
+  const scale = Math.min(1, box.clientWidth / w);
+  f.style.width = w + 'px';
+  f.style.transform = `scale(${scale})`;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const vc = f.contentDocument?.getElementById('ppl-canvas');
+    if (!vc) return;
+    const h = Math.ceil(vc.getBoundingClientRect().height);
+    f.style.height = h + 'px';
+    box.style.height = Math.ceil(h * scale) + 'px';
+  }));
+}
+async function loadVaultCss() {
+  try {
+    const v = await api('/api/vault-css?path=' + encodeURIComponent($('vault').value));
+    vaultExtra = v.css || '';
+    $('pvReadable').checked = !!v.readableLineLength;
+    const note = v.cssTheme ? ` This vault uses the theme “${v.cssTheme}”, which the preview does not load.` : '';
+    if (previewBase?.appCss) $('pvInfo').textContent = $('pvInfo').textContent.replace(/ This vault uses.*$/, '') + note;
+  } catch (e) { vaultExtra = ''; }
+  updatePreview();
+}
+function setPvWidth(v) { $('pvWidth').value = v; $('pvWidthOut').textContent = v + 'px'; }
+$('pvWidth').addEventListener('input', e => { setPvWidth(e.target.value); try { localStorage.setItem('ppl-pvw', e.target.value); } catch (_) {} updatePreview(); });
+$('pvReadable').addEventListener('change', updatePreview);
+$('pvSnippets').addEventListener('change', updatePreview);
+window.addEventListener('resize', updatePreview);
+
+// ---------- server calls ----------
+async function api(path, body) {
+  const opt = body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Tuner': '1' },
+                       body: JSON.stringify(body) } : {};
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+function showResult(text, kind = 'ok') { $('result').innerHTML = ''; if (!text) return;
+  const d = document.createElement('div'); d.className = `msg ${kind}`; d.textContent = text; $('result').append(d); }
+
+async function loadVaults(selectPath) {
+  const vaults = await api('/api/vaults');
+  const sel = $('vault'); sel.innerHTML = '';
+  for (const v of vaults) {
+    const o = document.createElement('option'); o.value = v.path;
+    o.textContent = `${v.name}${v.open ? '  (open)' : ''}${v.missing ? '  (not found)' : ''}`;
+    o.title = v.path; sel.append(o);
+  }
+  $('removeVault').disabled = !vaults.length;
+  if (!vaults.length) {
+    vaultState = null; $('status').innerHTML = ''; $('warnings').innerHTML = '';
+    showResult('The list is empty. Add a vault path or import vaults from Obsidian.', 'warn');
+    return;
+  }
+  let want = selectPath;
+  try { want = want || localStorage.getItem('ppl-vault'); } catch (e) {}
+  if (want && vaults.some(v => v.path === want)) sel.value = want;
+  await loadState(true);
+}
+
+async function loadState(loadSettings) {
+  const path = $('vault').value; if (!path) return;
+  try { localStorage.setItem('ppl-vault', path); } catch (e) {}
+  try { vaultState = await api('/api/state?path=' + encodeURIComponent(path)); }
+  catch (e) { showResult(e.message, 'err'); return; }
+  if (loadSettings) {
+    const saved = { ...(vaultState.settings || {}) };
+    if (saved.blHideToolbar && !saved.blToolbar) saved.blToolbar = 'hide';   // older snippets
+    delete saved.blHideToolbar;
+    settings = { ...DEFAULTS, ...saved }; writeControls(); loadVaultCss();
+  }
+  renderStatus();
+}
+
+function renderStatus() {
+  const s = vaultState;
+  const rows = [['Path', s.path], ['Open in Obsidian', s.open ? 'yes' : 'no'],
+    ['Obsidian CLI', s.cliOn ? 'on' : 'off'],
+    ['Snippet', s.snippetExists ? (s.snippetEnabled ? 'present, enabled' : 'present, not enabled') : 'not written yet']];
+  $('status').innerHTML = '';
+  for (const [k, v] of rows) { const a = document.createElement('div'); a.textContent = k;
+    const b = document.createElement('div'); b.textContent = v; $('status').append(a, b); }
+  const w = [];
+  if (s.propertiesInDocument !== 'visible')
+    w.push(`Properties in this vault are set to “${s.propertiesInDocument}”: nothing will show. Change it in Settings → Editor → Properties in document → Visible.`);
+  if (settings.position === 'bottom' && settings.layout === 'beside' && !(s.backlinkCore && s.backlinkInDocument))
+    w.push('In-note backlinks are off, so Properties will fill the width alone. Turn on Settings → Core plugins → Backlinks → “Show backlinks at the bottom of notes” (or run “Toggle backlinks in document” per note).');
+  if (s.open && !s.cliOn)
+    w.push('The Obsidian CLI is off, so the app cannot enable the snippet in the open window; enable “properties-layout” once in Settings → Appearance → CSS snippets. (Turn the CLI on in Settings → General → Advanced.)');
+  if (!s.open)
+    w.push('This vault is not open in Obsidian. Applying enables the snippet in appearance.json; you will see it next time the vault opens.');
+  $('warnings').innerHTML = '';
+  for (const t of w) { const d = document.createElement('div'); d.className = 'msg warn'; d.textContent = t; $('warnings').append(d); }
+  $('remove').disabled = !s.snippetExists;
+}
+
+let applying = false, pending = false, timer = null;
+async function apply(quiet) {
+  if (applying) { pending = true; return; }
+  applying = true;
+  try {
+    const r = await api('/api/apply', { path: $('vault').value, css: buildCss(settings) });
+    vaultState = r.state; renderStatus();
+    showResult(quiet && r.message === 'Applied.' ? `Applied at ${new Date().toLocaleTimeString()}.` : r.message);
+  } catch (e) { showResult(e.message, 'err'); }
+  applying = false;
+  if (pending) { pending = false; apply(true); }
+}
+function scheduleAutoApply() {
+  if (!$('autoApply').checked) return;
+  clearTimeout(timer); timer = setTimeout(() => apply(true), 350);
+}
+
+$('vault').addEventListener('change', () => { showResult(''); loadState(true); });
+$('apply').addEventListener('click', () => apply(false));
+$('autoApply').addEventListener('change', e => { try { localStorage.setItem('ppl-auto', e.target.checked ? '1' : ''); } catch (_) {} if (e.target.checked) apply(true); });
+$('defaults').addEventListener('click', () => { settings = { ...DEFAULTS }; writeControls(); scheduleAutoApply(); });
+$('remove').addEventListener('click', async () => {
+  if (!confirm(`Remove properties-layout.css from “${vaultState.name}”? Your current slider values stay in this page.`)) return;
+  try { const r = await api('/api/remove', { path: $('vault').value }); vaultState = r.state; renderStatus(); showResult(r.message); }
+  catch (e) { showResult(e.message, 'err'); }
+});
+$('addPath').addEventListener('click', async () => {
+  const p = $('customPath').value.trim(); if (!p) return;
+  try { const r = await api('/api/add-paths', { paths: [p] }); $('customPath').value = ''; await loadVaults(r.paths[0]); showResult(''); }
+  catch (e) { showResult(e.message, 'err'); }
+});
+$('removeVault').addEventListener('click', async () => {
+  const sel = $('vault'); const path = sel.value; if (!path) return;
+  if (!confirm(`Remove “${sel.selectedOptions[0].textContent.trim()}” from the list?\n\nOnly the list entry goes; the vault and any applied snippet stay as they are.`)) return;
+  try { await api('/api/remove-path', { path }); await loadVaults(); showResult('Removed from the list.'); }
+  catch (e) { showResult(e.message, 'err'); }
+});
+$('importBtn').addEventListener('click', async () => {
+  let regs = [];
+  try { regs = await api('/api/registered'); } catch (e) { showResult(e.message, 'err'); return; }
+  const box = $('importList'); box.innerHTML = '';
+  if (!regs.length) box.textContent = 'Every vault Obsidian knows about is already in the list.';
+  for (const v of regs) {
+    const l = document.createElement('label'); l.className = 'check'; l.title = v.path;
+    const c = document.createElement('input'); c.type = 'checkbox'; c.value = v.path;
+    l.append(c, ` ${v.name}${v.open ? '  (open)' : ''}  `);
+    const s = document.createElement('span'); s.className = 'hint'; s.textContent = v.path; l.append(s);
+    box.append(l);
+  }
+  $('importAdd').disabled = !regs.length;
+  $('importPanel').hidden = false;
+});
+$('importClose').addEventListener('click', () => { $('importPanel').hidden = true; });
+$('importAdd').addEventListener('click', async () => {
+  const paths = [...$('importList').querySelectorAll('input:checked')].map(c => c.value);
+  if (!paths.length) return;
+  try { await api('/api/add-paths', { paths }); $('importPanel').hidden = true; await loadVaults(paths[0]); showResult(`Added ${paths.length} vault(s).`); }
+  catch (e) { showResult(e.message, 'err'); }
+});
+$('customPath').addEventListener('keydown', e => { if (e.key === 'Enter') $('addPath').click(); });
+$('stop').addEventListener('click', async () => {
+  try { await api('/api/stop', {}); } catch (e) {}
+  document.body.innerHTML = '<p style="padding:40px">Server stopped. Start it again with “Ω start property pane tuner.command” or python3 server.py --open.</p>';
+});
+// Re-check vault state when the window regains focus (vault opened/closed, settings changed in Obsidian)
+window.addEventListener('focus', () => vaultState && loadState(false));
+
+try { $('autoApply').checked = localStorage.getItem('ppl-auto') === '1'; } catch (e) {}
+let pvw = 820; try { pvw = +localStorage.getItem('ppl-pvw') || 820; } catch (e) {}
+setPvWidth(pvw);
+initPreview();
+writeControls();
+loadVaults().catch(e => showResult(e.message, 'err'));
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+.DS_Store
+__pycache__/
+
+# Personal, machine-specific (see config.example.json)
+config.json
+state.json
+backups/
+
+# Launcher is per machine; copy the .example
+/Ω *.command

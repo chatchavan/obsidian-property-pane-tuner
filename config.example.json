@@ -1,0 +1,7 @@
+{
+  "_comment": "Copy to config.json (git-ignored) and list the vaults the drop-down starts with. ~ is expanded.",
+  "vaults": [
+    "~/Documents/My vault",
+    "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Another vault"
+  ]
+}
